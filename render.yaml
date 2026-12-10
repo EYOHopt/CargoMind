@@ -2,7 +2,7 @@ services:
   - type: web
     name: cargomind
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
     envVars:
       - key: ANTHROPIC_API_KEY
@@ -10,8 +10,4 @@ services:
       - key: CARGOMIND_MODEL
         value: claude-sonnet-5-5
       - key: CARGOMIND_DB
-        value: /var/data/cargomind.db
-    disk:
-      name: cargomind-data
-      mountPath: /var/data
-      sizeGB: 1
+        value: data/cargomind.db
