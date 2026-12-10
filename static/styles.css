@@ -8,7 +8,7 @@
 }
 
 :root {
-  --bg: #F2F4F7;
+  --bg: #FFFFFF;
   --panel: #FFFFFF;
   --sunk: #EBEEF3;
   --navy: #14213D;
@@ -357,3 +357,40 @@ main.wide { max-width: none; padding-left: clamp(16px, 4vw, 48px); padding-right
   main.wide .risk-body p, main.wide .risk-body ul, main.wide .pane .sub { max-width: none; }
   main.wide .chart-box { height: 320px; }
 }
+
+/* ---------- serif typography ---------- */
+@font-face {
+  font-family: "Source Serif 4";
+  font-style: normal; font-display: swap; font-weight: 200 900;
+  src: url(/static/vendor/fonts/source-serif-4-latin-wght-normal.woff2) format("woff2-variations");
+}
+:root { --serif: "Source Serif 4", "Times New Roman", Times, Georgia, serif; }
+body { font-family: var(--serif); font-size: 16.5px; line-height: 1.55; }
+.home h1, .pipeline h1, .res-head h1, .pane h2, .form-card h2, .brand-word, .kpi .v, .wi-tile .v, .risk .score {
+  font-family: var(--serif); font-stretch: normal; letter-spacing: -0.01em;
+}
+.home h1 { font-weight: 500; font-size: clamp(44px, 6.4vw, 72px); letter-spacing: -0.02em; }
+.pipeline h1, .res-head h1 { font-weight: 600; }
+.pane h2, .form-card h2 { font-weight: 600; font-size: 22px; }
+.brand-word { font-weight: 700; font-size: 20px; }
+.kpi .v, .wi-tile .v { font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.summary-text { font-size: 19px; }
+.home .lede { font-size: 19px; }
+table.t, .small, .tag, .owner, .btn, .tab, .f, .hist-sub, .step-detail, .vs-mark, .vs-legend, .drv, .examples button, .chips button, .seg button { font-variant-numeric: lining-nums tabular-nums; }
+.small { font-size: 14px; } table.t { font-size: 15px; } table.t th { font-size: 14px; }
+.brief, .panel, .steps, .risk, .form-card, .composer, .ask-form { box-shadow: 0 1px 2px rgba(20, 33, 61, .04); }
+
+/* ---------- what if ---------- */
+.wi { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 900px) { .wi { grid-template-columns: 1fr; } }
+.wi-controls .row { margin-bottom: 20px; }
+.wi-controls input[type=range] { width: 100%; accent-color: var(--signal); }
+.wi-scale { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-3); }
+.wi-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 1100px) { .wi-tiles { grid-template-columns: 1fr 1fr; } }
+.wi-tile { background: #fff; border: 1px solid var(--rule); border-radius: var(--r); padding: 16px 18px; }
+.wi-tile .l { font-size: 14px; color: var(--ink-3); }
+.wi-tile .v { font-size: 28px; line-height: 1.2; margin: 4px 0 6px; }
+.wi-delta { display: inline-block; font-size: 13.5px; color: var(--ink-3); }
+.wi-delta.good { color: var(--ok); font-weight: 600; }
+.wi-delta.bad { color: var(--bad); font-weight: 600; }

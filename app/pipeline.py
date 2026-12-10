@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import date
+from datetime import date, timedelta
 from typing import Awaitable, Callable, Optional
 
 from pydantic import BaseModel, Field
@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field
 from .agents.base import Agent, Context
 from .agents.foundation import ClassificationAgent, RouteAgent, offline_classification, resolve_locations, _volume_plan
 from .agents.research import RESEARCH_AGENTS
-from .agents.strategy import ForecastAgent, StrategyAgent
+from .agents.strategy import ForecastAgent, StrategyAgent, forecast_seed
+from .forecast import build_forecast
+from .models import RiskAssessment
 from .config import settings
 from .llm import Claude
 from .models import MODE_LABELS, AgentRun, Shipment
@@ -151,3 +153,52 @@ def assemble(ctx: Context, runs: dict[str, AgentRun]) -> dict:
         "agents": [r.model_dump() for r in runs.values()],
         "disclaimer": DISCLAIMER,
     }
+
+
+def what_if(result: dict, changes: dict, today: date, simulations: int) -> dict:
+    """Re-run the forecast engine for a saved analysis with changed inputs.
+
+    Uses the risk research already stored in the analysis, so it is instant and costs nothing.
+    Raises ValueError with a readable message for invalid scenarios.
+    """
+    base = result["shipment"]
+    data = {k: base[k] for k in Shipment.model_fields if k in base}
+    orig_ship = date.fromisoformat(base["ship_date"])
+    shift = int(changes.get("shift_days") or 0)
+    if shift:
+        data["ship_date"] = (orig_ship + timedelta(days=shift)).isoformat()
+    if changes.get("clear_need_by"):
+        data["need_by"] = None
+    elif changes.get("need_by"):
+        data["need_by"] = changes["need_by"]
+    if changes.get("incoterm"):
+        data["incoterm"] = changes["incoterm"]
+    if changes.get("locked") is not None:
+        data["locked"] = changes["locked"]
+    shipment = Shipment.model_validate(data)
+    if shipment.ship_date < today:
+        raise ValueError("That ship date is in the past.")
+    if shipment.need_by and shipment.need_by <= shipment.ship_date:
+        raise ValueError("The need-by date must be after the ship date.")
+    ctx = Context(shipment=shipment, today=today, llm=None)
+    hints = {}
+    for key in ("origin", "destination"):
+        p = result.get(key) or {}
+        hints[key] = {"country": p.get("country"), "lat": p.get("lat"), "lon": p.get("lon"), "port": p.get("port")}
+    resolve_locations(ctx, hints)
+    ctx.classification = result.get("classification") or {}
+    _volume_plan(ctx)
+    ctx.risks = {k: RiskAssessment.model_validate(v) for k, v in (result.get("risks") or {}).items()}
+    if not ctx.primary:
+        raise ValueError("No feasible route for this scenario.")
+    # same random seed as the saved analysis, so differences come from your changes, not from chance
+    seed = forecast_seed(base["product"], base["origin"], base["destination"], base["ship_date"])
+    f = build_forecast(ctx, simulations, seed)
+    routes = [{"key": r["route"]["key"], "name": r["route"]["name"], "recommended": r["recommended"],
+               "transit_days": r["sim"]["transit_days"], "arrival": r["sim"]["arrival"],
+               "landed_cost": r["sim"]["landed_cost"], "on_time_probability": r["sim"]["on_time_probability"]}
+              for r in f["routes"]]
+    return {"scenario": {"ship_date": shipment.ship_date.isoformat(),
+                         "need_by": shipment.need_by.isoformat() if shipment.need_by else None,
+                         "incoterm": shipment.incoterm, "locked": shipment.locked, "shift_days": shift},
+            "headline": f["headline"], "routes": routes}

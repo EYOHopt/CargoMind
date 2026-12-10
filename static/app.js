@@ -310,7 +310,7 @@ function renderProgress(rec, id) {
 
 /* ================================================================ results */
 let MAP = null, CHARTS = [], SEL = 0, RES = null, AID = null, TAB = "overview";
-const TABS = [["overview", "Overview"], ["route", "Route"], ["costs", "Costs"], ["risks", "Risks"], ["plan", "Action plan"], ["paperwork", "Paperwork"], ["ask", "Ask"]];
+const TABS = [["overview", "Overview"], ["whatif", "What if"], ["route", "Route"], ["costs", "Costs"], ["risks", "Risks"], ["plan", "Action plan"], ["paperwork", "Paperwork"], ["ask", "Ask"]];
 
 const riskColor = (s) => (s >= 65 ? "var(--bad)" : s >= 45 ? "var(--warn)" : "var(--ok)");
 const riskTint = (s) => (s >= 65 ? "var(--bad-tint)" : s >= 45 ? "var(--warn-tint)" : "var(--ok-tint)");
@@ -370,6 +370,21 @@ function renderResults(r, id) {
     <div class="split">
       <div><h2>Risk at a glance</h2><p class="sub">Each area scored 0–100. Select one for the evidence.</p><div class="panel rbars">${riskBars(r)}</div></div>
       <div><h2>Next steps</h2><p class="sub">The first actions due. The full plan is under Action plan.</p><div class="panel" id="next-steps"></div></div>
+    </div>
+  </section>
+
+  <section class="pane stack" id="pane-whatif" role="tabpanel" aria-labelledby="tab-whatif" hidden>
+    <div>
+      <h2>What if you changed the plan?</h2>
+      <p class="sub">Move the controls and the forecast re-runs instantly, using the risk research already done for this shipment. It costs nothing to explore.</p>
+      <div class="wi">
+        <div class="panel wi-controls" id="wi-controls"></div>
+        <div>
+          <div class="wi-tiles" id="wi-tiles" aria-live="polite"></div>
+          <div class="panel table-scroll" id="wi-routes" style="margin-top:16px"></div>
+          <p class="small muted" id="wi-note" style="margin:12px 0 0"></p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -472,6 +487,7 @@ function showTab(k, push = true) {
   $$(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === k)));
   $$(".pane").forEach((p) => (p.hidden = p.id !== "pane-" + k));
   if (push) history.replaceState({}, "", location.pathname + "#" + k);
+  if (k === "whatif") initWhatIf();
   if (k === "route") whenLibs(() => { if (!MAP) initMap(); else MAP.invalidateSize(); highlightRoute(); }, "L");
   if (k === "costs") { renderCostTable(); renderDrivers(); whenLibs(renderHistogram, "Chart"); }
   const top = $(".tabs").getBoundingClientRect().top + window.scrollY - 66;
@@ -547,6 +563,75 @@ function renderVoyage() {
   $("#next-steps").innerHTML = upcoming.length ? upcoming.map((a) => `<div class="action prio-${esc(a.priority)}" style="grid-template-columns:86px 1fr">
     <span class="due ${a.overdue ? "overdue" : ""}">${esc(shortDate(a.due))}</span><span><span class="at">${esc(a.title)}</span><br><span class="aw">${esc(OWNER[a.owner] || a.owner)}</span></span></div>`).join("")
     + `<p style="margin:12px 0 0"><button class="linkbtn" type="button" onclick="showTab('plan')">See the full action plan</button></p>` : `<p class="muted">All actions done.</p>`;
+}
+
+/* ---------------- what if */
+let WI = null;
+
+function initWhatIf() {
+  if (WI && WI.aid === AID) return;
+  const s = RES.shipment;
+  const minShift = Math.max(-30, daysBetween(s.ship_date, RES.today && HEALTH?.today ? HEALTH.today : s.ship_date));
+  WI = { aid: AID, shift: 0, need_by: s.need_by || "", incoterm: s.incoterm, locked: [...(s.locked || [])] };
+  $("#wi-controls").innerHTML = `
+    <div class="row"><label class="f" for="wi-shift">Ship date: <span id="wi-shift-label"></span></label>
+      <input type="range" id="wi-shift" min="${Math.min(0, minShift)}" max="30" step="1" value="0">
+      <div class="wi-scale"><span>${Math.min(0, minShift) < 0 ? Math.abs(Math.min(0, minShift)) + " days earlier" : "Planned"}</span><span>30 days later</span></div></div>
+    <div class="row"><label class="f" for="wi-need">Must arrive by</label><input class="in" type="date" id="wi-need" value="${esc(WI.need_by)}"></div>
+    <div class="row"><label class="f" for="wi-inco">Incoterm</label><select class="in" id="wi-inco">${INCOTERMS.map(([k, l]) => `<option value="${k}" ${k === WI.incoterm ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    <div class="row"><span class="f">Lock in before shipping</span><div class="seg" id="wi-locked" role="group" aria-label="Costs to lock">${[["goods", "Goods price"], ["freight", "Freight rate"], ["duty", "Duty"]].map(([k, l]) =>
+      `<button type="button" data-v="${k}" aria-pressed="${WI.locked.includes(k)}">${esc(l)}</button>`).join("")}</div></div>
+    <button class="linkbtn" type="button" id="wi-reset">Reset to my plan</button>`;
+  const run = debounce(runWhatIf, 180);
+  const label = () => { $("#wi-shift-label").textContent = `${fmtDate(addDays(s.ship_date, WI.shift))}${WI.shift ? ` (${Math.abs(WI.shift)} days ${WI.shift < 0 ? "earlier" : "later"})` : " (as planned)"}`; };
+  label();
+  $("#wi-shift").addEventListener("input", (e) => { WI.shift = +e.target.value; label(); run(); });
+  $("#wi-need").addEventListener("change", (e) => { WI.need_by = e.target.value; run(); });
+  $("#wi-inco").addEventListener("change", (e) => { WI.incoterm = e.target.value; run(); });
+  $$("#wi-locked button").forEach((b) => b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on);
+    WI.locked = $$("#wi-locked [aria-pressed=true]").map((x) => x.dataset.v); run();
+  }));
+  $("#wi-reset").addEventListener("click", () => { WI = null; initWhatIf(); });
+  runWhatIf();
+}
+
+async function runWhatIf() {
+  const mine = WI;
+  const body = { shift_days: WI.shift, incoterm: WI.incoterm, locked: WI.locked };
+  if (WI.need_by) body.need_by = WI.need_by; else body.clear_need_by = true;
+  let r;
+  try { r = await api(`/api/analyses/${AID}/whatif`, { method: "POST", body: JSON.stringify(body) }); }
+  catch (e) { if (mine === WI) $("#wi-note").innerHTML = `<span style="color:var(--bad)">${esc(e.message || "That scenario couldn't be run.")}</span>`; return; }
+  if (mine !== WI) return;
+  renderWhatIf(r);
+}
+
+function renderWhatIf(r) {
+  const base = RES.forecast.headline, h = r.headline, s = RES.shipment;
+  const baseRoute = RES.forecast.routes[0].sim, route = r.routes[0];
+  const changed = r.scenario.shift_days !== 0 || (r.scenario.need_by || "") !== (s.need_by || "") || r.scenario.incoterm !== s.incoterm
+    || [...r.scenario.locked].sort().join() !== [...(s.locked || [])].sort().join();
+  const pc = (p) => (p == null ? null : p > 0.99 ? ">99%" : p < 0.01 ? "<1%" : Math.round(p * 100) + "%");
+  const delta = (txt, good) => (changed && txt ? `<span class="wi-delta ${good === null ? "" : good ? "good" : "bad"}">${esc(txt)}</span>` : `<span class="wi-delta">${changed ? "No change" : "Your current plan"}</span>`);
+  const dDays = daysBetween(base.arrival_p50, h.arrival_p50);
+  const dCost = route.landed_cost.p50 - baseRoute.landed_cost.p50, dBad = route.landed_cost.p90 - baseRoute.landed_cost.p90;
+  const bp = base.on_time_probability, np = h.on_time_probability;
+  const dPts = bp != null && np != null ? Math.round((np - bp) * 100) : null;
+  const tiles = [
+    { l: r.scenario.need_by ? `Chance of arriving by ${shortDate(r.scenario.need_by)}` : "On-time chance", v: np == null ? "Set a date" : pc(np),
+      cls: np == null ? "" : np < 0.6 ? "bad" : np < 0.85 ? "warn" : "ok",
+      d: dPts == null ? delta(bp == null && np != null ? "New deadline" : "", null) : delta(dPts ? `${dPts > 0 ? "+" : ""}${dPts} points vs your plan` : "", dPts > 0) },
+    { l: "Most likely arrival", v: fmtDate(h.arrival_p50), cls: "", d: delta(dDays ? `${Math.abs(dDays)} days ${dDays < 0 ? "sooner" : "later"}` : "", dDays < 0) },
+    { l: "Landed cost, most likely", v: money(route.landed_cost.p50), cls: "", d: delta(Math.abs(dCost) >= 1 ? `${dCost > 0 ? "+" : "−"}${money(Math.abs(dCost))}` : "", dCost < 0) },
+    { l: "Landed cost, bad case", v: money(route.landed_cost.p90), cls: "", d: delta(Math.abs(dBad) >= 1 ? `${dBad > 0 ? "+" : "−"}${money(Math.abs(dBad))}` : "", dBad < 0) },
+  ];
+  $("#wi-tiles").innerHTML = tiles.map((t) => `<div class="wi-tile"><div class="l">${esc(t.l)}</div><div class="v ${t.cls}">${esc(t.v)}</div>${t.d}</div>`).join("");
+  $("#wi-routes").innerHTML = `<table class="t"><thead><tr><th>Route in this scenario</th><th class="r">Likely transit</th><th class="r">Likely arrival</th><th class="r">Landed cost</th><th class="r">On time</th></tr></thead><tbody>
+    ${r.routes.map((x) => `<tr><td>${esc(x.name)} ${x.recommended ? `<span class="tag">Best in this scenario</span>` : ""}</td><td class="r">${Math.round(x.transit_days.p50)} d</td><td class="r">${esc(shortDate(x.arrival.p50))}</td><td class="r">${money(x.landed_cost.p50)}</td><td class="r">${x.on_time_probability == null ? "n/a" : esc(pc(x.on_time_probability))}</td></tr>`).join("")}</tbody></table>`;
+  $("#wi-note").textContent = Math.abs(r.scenario.shift_days) > 14
+    ? "For a date change this large, weather, rates and tariffs may differ from what was researched. Re-run the analysis with the new date to confirm."
+    : "Scenarios reuse this analysis's risk research. Only your changes differ, so the comparison is like for like.";
 }
 
 /* ---------------- route */

@@ -264,3 +264,38 @@ def test_dotenv_loader(tmp_path, monkeypatch):
     cfg._load_dotenv()
     assert os.environ["CM_TEST_A"] == "hello" and os.environ["CM_TEST_B"] == "from-env" and "CM_TEST_EMPTY" not in os.environ
     monkeypatch.delenv("CM_TEST_A")
+
+
+def test_what_if_scenarios():
+    from app.pipeline import what_if
+    base = run(run_analysis(chairs(), _noop, llm=None, today=TODAY, simulations=1500))
+    same = what_if(base, {}, TODAY, 1500)
+    assert same["headline"] == base["forecast"]["headline"]           # no change -> identical forecast
+    earlier = what_if(base, {"shift_days": -14}, TODAY, 1500)
+    assert earlier["headline"]["on_time_probability"] >= same["headline"]["on_time_probability"]
+    assert earlier["headline"]["arrival_p50"] < same["headline"]["arrival_p50"]
+    tight = what_if(base, {"need_by": "2027-04-05"}, TODAY, 1500)
+    assert tight["headline"]["on_time_probability"] < same["headline"]["on_time_probability"]
+    locked = what_if(base, {"locked": ["freight", "goods", "duty"]}, TODAY, 1500)
+    b, l = same["routes"][0]["landed_cost"], locked["routes"][0]["landed_cost"]
+    assert (l["p90"] - l["p10"]) < (b["p90"] - b["p10"])
+    none = what_if(base, {"clear_need_by": True}, TODAY, 1500)
+    assert none["headline"]["on_time_probability"] is None
+    with pytest.raises(ValueError):
+        what_if(base, {"shift_days": -60, "need_by": None}, date(2027, 3, 1), 500)
+
+
+def test_what_if_api(client):
+    ship = (date.today() + timedelta(days=60)).isoformat()
+    need = (date.today() + timedelta(days=100)).isoformat()
+    body = dict(product="Plastic chairs", origin="Shanghai, China", destination="Los Angeles, USA", weight_kg=20000,
+                goods_value_usd=64000, ship_date=ship, need_by=need)
+    aid = client.post("/api/analyses", json=body).json()["id"]
+    with client.stream("GET", f"/api/analyses/{aid}/events") as resp:
+        for line in resp.iter_lines():
+            if line.startswith("data: ") and json.loads(line[6:])["type"] in ("result", "error"):
+                break
+    r = client.post(f"/api/analyses/{aid}/whatif", json={"shift_days": -10, "incoterm": "DDP"})
+    assert r.status_code == 200 and r.json()["scenario"]["incoterm"] == "DDP" and r.json()["routes"]
+    assert client.post(f"/api/analyses/{aid}/whatif", json={"need_by": ship}).status_code == 422
+    assert client.post("/api/analyses/nope/whatif", json={}).status_code == 404

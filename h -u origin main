@@ -1,0 +1,49 @@
+[33mcommit a1d085e58c5c13248ad1cff8fc1eaaa298a8d16d[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+Author: EyohOpt <266405643+EYOHopt@users.noreply.github.com>
+Date:   Wed Dec 9 22:54:44 2026 +0100
+
+    CargoMind
+
+.env.example
+.gitignore
+Dockerfile
+README.md
+app/__init__.py
+app/agents/__init__.py
+app/agents/base.py
+app/agents/foundation.py
+app/agents/research.py
+app/agents/strategy.py
+app/config.py
+app/costing.py
+app/forecast.py
+app/intake.py
+app/llm.py
+app/main.py
+app/models.py
+app/pipeline.py
+app/reference/__init__.py
+app/reference/geo.py
+app/reference/routing.py
+app/reference/tables.py
+app/store.py
+render.yaml
+requirements-dev.txt
+requirements.txt
+run.bat
+run.sh
+static/app.js
+static/index.html
+static/styles.css
+static/vendor/chart.umd.min.js
+static/vendor/fonts/ARCHIVO-LICENSE.txt
+static/vendor/fonts/archivo-latin-wdth-normal.woff2
+static/vendor/images/layers-2x.png
+static/vendor/images/layers.png
+static/vendor/images/marker-icon-2x.png
+static/vendor/images/marker-icon.png
+static/vendor/images/marker-shadow.png
+static/vendor/leaflet.css
+static/vendor/leaflet.js
+tests/fake_claude.py
+tests/test_cargomind.py

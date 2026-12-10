@@ -12,7 +12,7 @@ Small importers learn about delays, surcharges and duty changes after their good
 
 ## Using it
 
-Describe a shipment in the box (or enter the details manually), check the form, and run the analysis. The results open on a summary with the verdict and four key numbers, then tabs: **Overview** (arrival timeline, risks at a glance, next steps), **Route** (map, route options, discharge ports), **Costs**, **Risks** (evidence and sources), **Action plan**, **Paperwork** and **Ask**.
+Describe a shipment in the box (or enter the details manually), check the form, and run the analysis. The results open on a summary with the verdict and four key numbers, then tabs: **Overview** (arrival timeline, risks at a glance, next steps), **What if** (change the ship date, deadline, Incoterm or locked costs and see the forecast update instantly, at no research cost), **Route** (map, route options, discharge ports), **Costs**, **Risks** (evidence and sources), **Action plan**, **Paperwork** and **Ask**.
 
 ## What changed from the original prototype
 
@@ -105,6 +105,7 @@ See `.env.example`. The defaults use `claude-sonnet-5-5` for the agents and `cla
 | GET | `/api/analyses/{id}` | full result |
 | GET | `/api/analyses` | recent analyses |
 | POST | `/api/analyses/{id}/ask` | follow-up question about an analysis |
+| POST | `/api/analyses/{id}/whatif` | re-run the forecast with changed inputs |
 | GET | `/api/analyses/{id}/actions.ics` | action plan as a calendar file |
 | GET | `/api/places?q=` | place suggestions |
 

@@ -19,7 +19,7 @@ from . import intake
 from .config import settings
 from .llm import Claude, SourceBook, Usage
 from .models import Shipment
-from .pipeline import agent_catalog, run_analysis
+from .pipeline import agent_catalog, run_analysis, what_if
 from .reference import geo
 from .store import JobRegistry, Store
 
@@ -27,7 +27,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(
 log = logging.getLogger("cargomind")
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-app = FastAPI(title="CargoMind", version="2.3.0")
+app = FastAPI(title="CargoMind", version="2.4.0")
 store = Store(settings.db_path)
 store.mark_stale_running()
 jobs = JobRegistry()
@@ -200,13 +200,39 @@ async def ask(aid: str, req: AskReq):
     book, usage = SourceBook(), Usage()
     tools = [_llm._search_tool(2)] if settings.web_search else None
     try:
-        blocks, text = await _llm._run_loop(model=settings.model, system=system, messages=msgs, max_tokens=1500,
+        blocks, text = await _llm._run_loop(model=settings.model, system=system, messages=msgs, max_tokens=3000,
                                             tools=tools, output_config=None, usage=usage)
     except Exception as e:  # noqa: BLE001
         log.exception("ask failed")
         raise HTTPException(502, f"The question couldn't be answered right now ({type(e).__name__}). Try again in a moment.")
     _llm._harvest_sources(blocks, book, "ask")
     return {"answer": text.strip(), "sources": book.items[:8], "live": True}
+
+
+class WhatIfReq(BaseModel):
+    shift_days: int = Field(0, ge=-60, le=60)
+    need_by: date | None = None
+    clear_need_by: bool = False
+    incoterm: str | None = Field(None, pattern="^(EXW|FCA|FOB|CFR|CIF|DAP|DDP)$")
+    locked: list[str] | None = None
+
+
+@app.post("/api/analyses/{aid}/whatif")
+def api_what_if(aid: str, req: WhatIfReq):
+    rec = store.get(aid)
+    if not rec or not rec.get("result"):
+        raise HTTPException(404, "Analysis not found or not finished")
+    if not (rec["result"].get("forecast") or {}).get("routes"):
+        raise HTTPException(422, "This analysis has no forecast to explore.")
+    changes = req.model_dump()
+    if req.need_by:
+        changes["need_by"] = req.need_by.isoformat()
+    try:
+        return what_if(rec["result"], changes, today(), settings.simulations)
+    except ValidationError:
+        raise HTTPException(422, "That scenario isn't valid.")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.get("/api/analyses/{aid}/actions.ics")

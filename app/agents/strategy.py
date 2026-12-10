@@ -18,6 +18,11 @@ CAT_NAMES = {"freight": "freight market", "port": "port congestion", "weather": 
              "tariff": "tariff & compliance", "supplier": "supplier & commodity"}
 
 
+def forecast_seed(product: str, origin: str, destination: str, ship_date: str) -> int:
+    key = "|".join((product, origin, destination, ship_date))
+    return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) % 10_000
+
+
 class ForecastAgent(Agent):
     key = "forecast"
     name = "Forecast Engine"
@@ -31,8 +36,7 @@ class ForecastAgent(Agent):
         if not ctx.primary:
             ctx.forecast = {}
             return "Skipped: no feasible route"
-        key = "|".join((ctx.shipment.product, ctx.shipment.origin, ctx.shipment.destination, ctx.shipment.ship_date.isoformat()))
-        seed = int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) % 10_000
+        seed = forecast_seed(ctx.shipment.product, ctx.shipment.origin, ctx.shipment.destination, ctx.shipment.ship_date.isoformat())
         ctx.forecast = build_forecast(ctx, self.n, seed)
         h = ctx.forecast["headline"]
         return (f"{self.n:,} simulations · P50 arrival {h['arrival_p50']} · "
